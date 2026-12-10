@@ -34,6 +34,18 @@ node workbench/cli.js verify lakeside.release.json samples/lakeside.json
 
 CLI statuses are 0 for success, 1 for a malformed document or failed operation, and 2 for an isolated trace or refused selection.
 
+## Holds and the same physical color sheet
+
+A hold is recorded per registration id with a short review reason. The desk then enforces one physical-object rule:
+
+- Two image registrations are the **same physical color sheet** when their decoded display pixels are exactly equal — same width and height and the same RGBA value at every pixel. The key is built from decoded pixels, so a permuted palette order with remapped run indices does not split one sheet into two. Payload name, entry id, and ledger are irrelevant to the identity.
+- A raster that differs in even one displayed pixel has a different signature and is treated as a different object; it stays packable while the sibling sheet is held. There is no fuzzy or nearest-match comparison.
+- Placing a hold on any registration of a pixel-identical group attaches an effective `manual-hold` claim to every registration in the group. Every trace, the isolation review, the packing plan/refusal table, the CLI grade path, and the Download button therefore block all doors that reach any registration of that sheet, including a duplicate entered in another ledger under another number. Each propagated claim keeps the originating registration id and the original reason text (`hold.originId`, `hold.own: false`).
+- Each registration keeps its own authoritative reason in `HoldRegister.reasons`. If two registrations each carry a reason, lifting one removes only that own reason; the other registration's reason is recomputed and continues to block the whole group (including the lifted line through propagation). `ReceivingDesk.holdRecords()` lists the active own holds with their peer registrations and effective claims, and `ReceivingDesk.holdHistory()` returns the append-only held/cleared lifecycle with the verbatim reasons; the desk Journal retains the same events for audit.
+- `review/identity.js` exposes `rasterSignature(check)`, `imageIdentityIndex(catalog)`, `samePhysicalSheet(catalog, left, right)`, and `physicalSheetGroup(catalog, idOrPosition)`; `review/holds.js` exposes `resolveHoldClaims(catalog, ownReasons)` returning the claim scope consumed by the tracer.
+
+The Inventory detail panel shows the same-pixel group and the origin of each propagated block, and lets the reviewer place an independent reason on a line that is currently blocked only by propagation.
+
 ## Intake format
 
 A UTF-8 JSON file has format `assetgate/1`, a package name, front doors (`roots`), receiving lines (`entries`), and separable `payloads`. Refer to [the working sample](samples/lakeside.json) for each complete declaration.

@@ -1,27 +1,35 @@
 import { traceRoot } from "../topology/walk.js";
 import { collectClosure, rootMembership } from "../topology/closure.js";
+import { resolveHoldClaims } from "./holds.js";
 
 export function assessRoots(catalog, holds) {
+  const ownReasons = holds instanceof Map ? holds : new Map();
+  const holdScope = resolveHoldClaims(catalog, ownReasons);
   const roots = new Map();
   for (const root of catalog.shipment.roots) {
-    const trace = traceRoot(catalog, root.id, holds);
+    const trace = traceRoot(catalog, root.id, holdScope);
     const closure = collectClosure(catalog, trace);
     roots.set(root.id, { trace, closure });
   }
   return {
     roots,
-    membership: rootMembership(roots)
+    membership: rootMembership(roots),
+    holdScope
   };
 }
 
 export function reviewQueue(catalog, assessments, holds) {
+  const ownReasons = holds instanceof Map ? holds : new Map();
+  const holdScope = assessments.holdScope ?? resolveHoldClaims(catalog, ownReasons);
   return catalog.inspections.map(check => {
     const membership = assessments.membership.get(check.id) ?? { ready: [], blocked: [] };
-    const reason = holds.get(check.id) ?? null;
+    const reason = ownReasons.get(check.id) ?? null;
+    const holdClaims = check.id ? holdScope.claimsFor(check.id) : [];
+    const sameObjectIds = check.id ? holdScope.peersOf(check.id) : [];
     let status = "available";
     if (check.issues.length) {
       status = "isolated";
-    } else if (reason) {
+    } else if (holdClaims.length) {
       status = "held";
     } else if (!membership.ready.length && !membership.blocked.length) {
       status = "unreached";
@@ -33,6 +41,13 @@ export function reviewQueue(catalog, assessments, holds) {
       title: check.title,
       status,
       reason,
+      holdClaims: holdClaims.map(claim => ({
+        code: claim.code,
+        detail: claim.detail,
+        own: claim.own !== false,
+        originId: claim.originId
+      })),
+      sameObjectIds,
       issues: check.issues,
       measured: check.measured,
       membership,

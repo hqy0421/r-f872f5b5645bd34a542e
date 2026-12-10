@@ -23,6 +23,7 @@ export class ReceivingDesk {
     this.receipt = null;
     this.receiptReader = new ReceiptReader();
     this.cursor = null;
+    this.holdScope = null;
   }
 
   open(text) {
@@ -33,6 +34,7 @@ export class ReceivingDesk {
     this.catalog = catalog;
     this.review = review;
     this.holds = holds;
+    this.holdScope = review.holdScope;
     this.queue = queue;
     this.selection = new Set();
     this.inventory = new InventoryView();
@@ -83,6 +85,7 @@ export class ReceivingDesk {
     }
     this.review = assessRoots(this.catalog, this.holds.reasons);
     this.queue = reviewQueue(this.catalog, this.review, this.holds.reasons);
+    this.holdScope = this.review.holdScope;
     const impact = this.holds.impact(previous, this.review);
     const current = this.review.roots.get(this.cursor.rootId);
     if (!current.trace.visits.some(visit => visit.key === this.cursor.key)) {
@@ -94,6 +97,28 @@ export class ReceivingDesk {
       release ? "Manual hold lifted" : this.holds.reasons.get(id),
       impact
     );
+  }
+
+  /** Registration ids that depict the exact same physical color sheet. */
+  sameObjectPeers(id) {
+    this.requireOpen();
+    return this.holdScope?.peersOf(id) ?? [];
+  }
+
+  /**
+   * The current own hold records. After a selective lift of one registration
+   * in a same-object group, the surviving records still name the reason that
+   * keeps every registration of the physical sheet isolated.
+   */
+  holdRecords() {
+    this.requireOpen();
+    return this.holds.activeRecords(this.catalog);
+  }
+
+  /** Append-only own-hold lifecycle (placements and lifts with reasons). */
+  holdHistory() {
+    this.requireOpen();
+    return this.holds.history.map(event => ({ ...event }));
   }
 
   setCursor(rootId, key) {

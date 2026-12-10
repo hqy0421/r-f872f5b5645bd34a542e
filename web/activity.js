@@ -12,7 +12,7 @@ export function shipmentHeader(desk) {
   totals.append(
     metric(summary.readyCount + " / " + summary.rootCount, "Clear doors"),
     metric(summary.badCount, "Isolated entries"),
-    metric(summary.heldCount, "Manual holds"),
+    metric(summary.heldCount, "Held lines"),
     metric(summary.payloadCount, "Payloads")
   );
   box.append(identity, totals);

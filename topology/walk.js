@@ -19,9 +19,26 @@ function visitRecord(target, slots, chain, parent) {
   };
 }
 
-function reject(visit, code, detail) {
+function reject(visit, code, detail, meta = null) {
   visit.status = "blocked";
-  visit.reasons.push({ code, detail: String(detail ?? "") });
+  visit.reasons.push({
+    code,
+    detail: String(detail ?? ""),
+    ...(meta ? { ...meta } : {})
+  });
+}
+
+function holdClaimsFor(holds, target) {
+  if (!holds) {
+    return [];
+  }
+  if (typeof holds.claimsFor === "function") {
+    return holds.claimsFor(target);
+  }
+  if (holds instanceof Map && holds.has(target)) {
+    return [{ code: "manual-hold", detail: holds.get(target), own: true, originId: target }];
+  }
+  return [];
 }
 
 export function traceRoot(catalog, rootId, holds) {
@@ -63,8 +80,12 @@ export function traceRoot(catalog, rootId, holds) {
     for (const item of check.issues) {
       reject(visit, item.code, [item.field, item.detail].filter(Boolean).join(" "));
     }
-    if (holds.has(target)) {
-      reject(visit, "manual-hold", holds.get(target));
+    for (const claim of holdClaimsFor(holds, target)) {
+      reject(visit, claim.code ?? "manual-hold", claim.detail, {
+        ...(claim.originId ? {
+          hold: { own: claim.own !== false, originId: claim.originId }
+        } : {})
+      });
     }
     if (visit.status === "blocked") {
       continue;
